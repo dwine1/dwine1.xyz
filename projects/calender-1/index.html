@@ -99,6 +99,20 @@
 
   .cal-col { display: grid; gap: 1.5rem; }
   .mini .cal-head h2 { font-size: 1.2rem; }
+  /* Extra months: grid on the left, a small window on the right with the clicked date's notes. */
+  .mm-row { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: .75rem; align-items: start; }
+  .mm-row .grid { grid-template-columns: 1.5rem repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .mm-row .day { aspect-ratio: auto; min-height: 2.5rem; padding: .2rem .3rem; }
+  .mm-row .n { font-size: .85rem; }
+  .mm-note { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .7rem; font-size: .85rem; display: grid; gap: .4rem; background: var(--bg); min-height: 6rem; overflow-wrap: anywhere; }
+  .mm-note h3 { margin: 0; font-size: .9rem; }
+  .mm-note .hint { color: var(--muted); margin: 0; }
+  .mm-note ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .mm-note li { display: grid; grid-template-columns: .6rem 1fr; gap: .4rem; align-items: baseline; }
+  .mm-note li i { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
+  .mm-note li.done span { text-decoration: line-through; color: var(--muted); }
+  .mm-note .hol { color: var(--muted); font-size: .8rem; margin: 0; }
+  @media (max-width: 30rem) { .mm-row { grid-template-columns: 1fr; } }
   .day.blank { visibility: hidden; }
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; }
 
@@ -885,10 +899,14 @@
       const head = document.createElement("div"); head.className = "cal-head";
       const h = document.createElement("h2"); h.textContent = `${MONTHS[m.getMonth()]} ${m.getFullYear()}`;
       head.appendChild(h);
+      const row = document.createElement("div"); row.className = "mm-row";
       const g = document.createElement("div"); g.className = "grid"; g.setAttribute("role", "grid");
-      sec.append(head, g);
+      const box = document.createElement("aside"); box.className = "mm-note"; box.setAttribute("aria-live", "polite");
+      row.append(g, box);
+      sec.append(head, row);
       more.appendChild(sec);
       renderMonth(g, m, false);
+      fillMonthNote(box, m);
     }
     renderIndex();
   }
@@ -941,6 +959,30 @@
         grid.appendChild(b);
       }
     }
+  }
+  // Small window beside an extra month: what the notes say on the clicked date, if it is in that month.
+  function fillMonthNote(box, m) {
+    box.textContent = "";
+    const d = selected;
+    if (d.getFullYear() !== m.getFullYear() || d.getMonth() !== m.getMonth()) {
+      const p = document.createElement("p"); p.className = "hint"; p.textContent = "Click a date to see its note.";
+      box.appendChild(p); return;
+    }
+    const h = document.createElement("h3"); h.textContent = `${DAYS[d.getDay()].slice(0, 3)}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+    box.appendChild(h);
+    const hs = holidaysOn(d);
+    if (hs.length) { const p = document.createElement("p"); p.className = "hol"; p.textContent = hs.map(x => x.name).join(", "); box.appendChild(p); }
+    const ks = notesOn(d);
+    if (!ks.length) { const p = document.createElement("p"); p.className = "hint"; p.textContent = "No note on this date."; box.appendChild(p); return; }
+    const ul = document.createElement("ul");
+    ks.forEach(k => {
+      const li = document.createElement("li");
+      if (getNote(k).freq !== "none" && statusOf(k, d) === "done") li.className = "done";
+      const dot = document.createElement("i"); dot.style.background = noteColor(k);
+      const t = document.createElement("span"); t.textContent = textOn(k, d);
+      li.append(dot, t); ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
   function setView(v) { view = v; }
 
