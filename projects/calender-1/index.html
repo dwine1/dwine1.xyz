@@ -337,6 +337,7 @@
       <div class="cal-head"><h2 id="prev-label"></h2></div>
       <div class="grid" id="prev-grid" role="grid"></div>
     </section>
+    <div class="cal-col" id="more-months" aria-label="Upcoming months"></div>
     </div>
 
     <section class="panel upcoming" aria-label="Coming up">
@@ -873,6 +874,22 @@
     document.getElementById("prev-label").textContent = `${MONTHS[pv.getMonth()]} ${pv.getFullYear()}`;
     renderMonth(document.getElementById("next-grid"), nx, false);
     renderMonth(document.getElementById("prev-grid"), pv, false);
+    // Below the previous month: the 11 months after the next month.
+    const more = document.getElementById("more-months");
+    more.textContent = "";
+    for (let i = 2; i <= 12; i++) {
+      const m = new Date(view.getFullYear(), view.getMonth() + i, 1);
+      const sec = document.createElement("section");
+      sec.className = "panel mini";
+      sec.setAttribute("aria-label", `${MONTHS[m.getMonth()]} ${m.getFullYear()}`);
+      const head = document.createElement("div"); head.className = "cal-head";
+      const h = document.createElement("h2"); h.textContent = `${MONTHS[m.getMonth()]} ${m.getFullYear()}`;
+      head.appendChild(h);
+      const g = document.createElement("div"); g.className = "grid"; g.setAttribute("role", "grid");
+      sec.append(head, g);
+      more.appendChild(sec);
+      renderMonth(g, m, false);
+    }
     renderIndex();
   }
 
