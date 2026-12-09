@@ -207,6 +207,15 @@
     font-size: 1.1rem; line-height: 1; padding: .3rem .45rem; opacity: .55;
   }
   .card:hover .remove, .remove:focus-visible { opacity: 1; }
+  /* Drag to reorder the main grid: grab the ⠿ handle (or the card itself with a mouse); arrow keys on the handle also move it. */
+  .handle {
+    position: absolute; top: .4rem; left: .4rem; border: 0; background: transparent; color: var(--muted);
+    font-size: 1.05rem; line-height: 1; padding: .3rem .45rem; opacity: .55; cursor: grab; touch-action: none;
+  }
+  .card:hover .handle, .handle:focus-visible { opacity: 1; }
+  #grid .card { cursor: grab; user-select: none; -webkit-user-select: none; }
+  #grid.dragging, #grid.dragging * { cursor: grabbing !important; }
+  #grid .card.lifted { opacity: .55; outline: 2px dashed var(--accent); outline-offset: 2px; }
 
   svg.clock { width: 100%; max-width: 10.5rem; height: auto; display: block; }
   .clock .face { fill: var(--face); stroke: var(--line); stroke-width: 2; transition: fill .4s ease; }
@@ -576,17 +585,93 @@
 
   function render() {
     grid.textContent = "";
-    cards = state.cities.map(key => {
+    cards = state.cities.map((key, i) => {
       const card = makeCard(key, () => {
         state.cities = state.cities.filter(k => k !== key);
         save(); render();
       });
+      card.li.dataset.key = key;
+      const h = document.createElement("button");
+      h.className = "handle";
+      h.textContent = "⠿";
+      h.title = "Drag to move (or use arrow keys)";
+      h.setAttribute("aria-label", `Move ${byKey.get(key).name}; use arrow keys`);
+      h.addEventListener("keydown", (e) => {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+        const at = state.cities.indexOf(key), to = at + (step || 0);
+        if (!step || to < 0 || to >= state.cities.length) return;
+        e.preventDefault();
+        state.cities.splice(at, 1); state.cities.splice(to, 0, key);
+        save(); render();
+        grid.children[to]?.querySelector(".handle")?.focus();
+      });
+      card.li.prepend(h);
       grid.appendChild(card.li);
       return card;
     });
     document.getElementById("empty").hidden = cards.length > 0;
     tick();
   }
+
+  // Drag to reorder: pointer events work for mouse, pen and touch. Touch starts only from the handle so the page still scrolls.
+  (() => {
+    let drag = null;
+    grid.addEventListener("pointerdown", (e) => {
+      const li = e.target.closest("#grid > .card");
+      if (!li || e.button > 0 || e.target.closest(".remove")) return;
+      const onHandle = !!e.target.closest(".handle");
+      if (e.pointerType !== "mouse" && !onHandle) return;
+      drag = { li, id: e.pointerId, x: e.clientX, y: e.clientY, live: false, lastY: e.clientY };
+      if (onHandle) e.preventDefault();
+    });
+    function begin() {
+      drag.live = true;
+      drag.li.classList.add("lifted");
+      grid.classList.add("dragging");
+      try { drag.li.setPointerCapture(drag.id); } catch (err) {}
+      drag.timer = setInterval(autoScroll, 16);
+    }
+    function autoScroll() {
+      const y = drag.lastY, edge = 60, h = window.innerHeight;
+      if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 4));
+      else if (y > h - edge) window.scrollBy(0, Math.ceil((y - (h - edge)) / 4));
+      moveTo(drag.lastX, drag.lastY);
+    }
+    function moveTo(x, y) {
+      if (x == null) return;
+      const over = [...grid.children].find(c => {
+        if (c === drag.li) return false;
+        const r = c.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      });
+      if (!over) return;
+      const kids = [...grid.children];
+      grid.insertBefore(drag.li, kids.indexOf(over) > kids.indexOf(drag.li) ? over.nextSibling : over);
+    }
+    window.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.live) {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+        begin();
+      }
+      e.preventDefault();
+      drag.lastX = e.clientX; drag.lastY = e.clientY;
+      moveTo(e.clientX, e.clientY);
+    }, { passive: false });
+    function end() {
+      if (!drag) return;
+      const was = drag; drag = null;
+      if (!was.live) return;
+      clearInterval(was.timer);
+      grid.classList.remove("dragging");
+      was.li.classList.remove("lifted");
+      const order = [...grid.children].map(c => c.dataset.key);
+      if (order.join() !== state.cities.join()) { state.cities = order; save(); }
+      render();
+    }
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  })();
 
   // Side panel: exactly four slots, each with its own search box and Remove button.
   const slotViews = [];
