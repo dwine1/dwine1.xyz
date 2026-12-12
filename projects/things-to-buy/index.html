@@ -9,7 +9,7 @@
 <title>Things to buy in the future · dwine1.xyz</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400&display=swap">
 <style>
-  /* Layout: header, a form card to add a product (name, websites, price, picture, note), then the list as a grid of product cards. */
+  /* Layout: header, a form card to add a product (name, websites each with its own price, picture, note), then the list as a grid of product cards. */
   :root {
     --bg: #f3f1ec; --fg: #1c1a17; --muted: #6a645b; --line: #dcd6cb; --accent: #1f7a5a;
     --card: #ffffff; --danger: #b42318; --mark: #ffe58a; --soft: #eae6dd;
@@ -46,13 +46,11 @@
   textarea { min-height: 4.5rem; resize: vertical; }
   #name { font-weight: 700; font-size: 1.05rem; }
   .sites { display: grid; gap: .45rem; }
-  .site { display: flex; gap: .4rem; }
-  .site input { flex: 1; }
-  .site button { flex: none; width: 2.5rem; padding: 0; font-size: 1.1rem; color: var(--muted); }
+  .site { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 5.2rem 2.5rem; gap: .4rem; }
+  .site button { padding: 0; font-size: 1.1rem; color: var(--muted); }
+  .site select { padding-inline: .4rem; }
+  @media (max-width: 520px) { .sites { gap: .9rem; } .site { grid-template-columns: minmax(0, 1fr) 5.2rem 2.5rem; } .site .url { grid-column: 1 / -1; } }
   .add-site { justify-self: start; margin-top: .45rem; color: var(--accent); border-style: dashed; }
-  .price { display: flex; gap: .4rem; }
-  .price input { flex: 1; }
-  .price select { flex: none; width: 6rem; }
   .drop { position: relative; aspect-ratio: 1; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--bg);
           display: grid; place-items: center; text-align: center; color: var(--muted); font-size: .85rem; padding: .75rem; cursor: pointer; overflow: hidden; }
   .drop.over { border-color: var(--accent); color: var(--accent); }
@@ -87,7 +85,11 @@
   .cost { font-family: var(--display); font-weight: 800; font-size: 1.25rem; }
   .cost.none { font-family: var(--mono); font-weight: 400; font-size: .8rem; color: var(--muted); }
   .links { display: flex; flex-direction: column; gap: .25rem; }
-  .links a { color: var(--accent); font-size: .9rem; overflow-wrap: anywhere; text-decoration: none; }
+  .links .shop { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline; font-size: .9rem; }
+  .links .shop.best .amt { color: var(--accent); font-weight: 700; }
+  .links .amt { font-family: var(--mono); font-size: .82rem; white-space: nowrap; }
+  .links a, .links .nolink { color: var(--accent); overflow-wrap: anywhere; text-decoration: none; min-width: 0; }
+  .links .nolink { color: var(--muted); }
   .links a:hover { text-decoration: underline; }
   .note { margin: 0; font-size: .9rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; gap: .4rem; align-items: center; padding: 0 .9rem .9rem; flex-wrap: wrap; }
@@ -107,7 +109,7 @@
     <a class="back" href="../../index.html">← All projects</a>
     <header>
       <h1>Things to buy in the future</h1>
-      <p class="lede">Things you want to buy one day: the name, where to buy it (as many websites as you like), the price and a picture. Tick Bought when you get it.</p>
+      <p class="lede">Things you want to buy one day: the name, where to buy it (as many websites as you like, each with its own price) and a picture. Tick Bought when you get it.</p>
     </header>
     <main>
       <form id="form" autocomplete="off" novalidate>
@@ -117,18 +119,9 @@
             <input id="name" maxlength="200" placeholder="What do you want to buy?">
           </div>
           <div>
-            <span class="lbl" id="sitesLabel">Website to buy</span>
+            <span class="lbl" id="sitesLabel">Website to buy · price on that website</span>
             <div class="sites" id="sites" role="group" aria-labelledby="sitesLabel"></div>
             <button type="button" class="add-site" id="addSite">+ Add another website</button>
-          </div>
-          <div>
-            <label class="lbl" for="price">Price</label>
-            <div class="price">
-              <input id="price" inputmode="decimal" placeholder="0.00">
-              <select id="currency" aria-label="Currency">
-                <option>TRY</option><option>USD</option><option>EUR</option><option>GBP</option>
-              </select>
-            </div>
           </div>
           <div>
             <label class="lbl" for="note">Note (optional)</label>
@@ -185,6 +178,8 @@
   // tombstones { id, deleted, updated } so a removal also syncs. Uploaded pictures are shrunk to a
   // small JPEG so they fit in storage and sync with the rest.
   const KEY = "dwine1-shopping-v1";
+  const CURRENCIES = ["TRY", "USD", "EUR", "GBP"];
+  let lastCurrency = localStorage.getItem(KEY + ".currency") || "TRY";
   const $ = id => document.getElementById(id);
   const form = $("form"), list = $("list"), search = $("search");
   let items = load();
@@ -194,7 +189,7 @@
   function load() {
     try {
       const data = JSON.parse(localStorage.getItem(KEY) || "[]");
-      return Array.isArray(data) ? data.filter(n => n && n.id) : [];
+      return Array.isArray(data) ? data.filter(n => n && n.id).map(upgrade) : [];
     } catch { return []; }
   }
   function persist() {
@@ -224,28 +219,68 @@
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
   // ---- Websites (one row each, add more with the button) ----
-  function addSiteRow(value = "", focus = false) {
+  function addSiteRow(site = {}, focus = false) {
     const row = document.createElement("div"); row.className = "site";
     const input = document.createElement("input");
-    input.type = "url"; input.placeholder = "https://… link to the shop page"; input.value = value;
+    input.type = "url"; input.className = "url"; input.placeholder = "https://… link to the shop page"; input.value = site.url || "";
     input.setAttribute("aria-label", "Website link");
+    const price = document.createElement("input");
+    price.className = "amount"; price.inputMode = "decimal"; price.placeholder = "Price";
+    price.value = site.price != null ? String(site.price) : ""; price.setAttribute("aria-label", "Price on this website");
+    const cur = document.createElement("select"); cur.setAttribute("aria-label", "Currency");
+    for (const c of CURRENCIES) cur.append(new Option(c, c));
+    const prev = $("sites").lastElementChild?.querySelector("select");
+    cur.value = site.currency || (prev ? prev.value : lastCurrency);
     const del = document.createElement("button"); del.type = "button"; del.textContent = "×";
     del.title = "Remove this website"; del.setAttribute("aria-label", "Remove this website");
     del.onclick = () => {
-      if ($("sites").children.length > 1) row.remove(); else input.value = "";
+      if ($("sites").children.length > 1) row.remove(); else { input.value = ""; price.value = ""; }
       siteButtons();
     };
-    row.append(input, del); $("sites").append(row);
+    row.append(input, price, cur, del); $("sites").append(row);
     siteButtons();
     if (focus) input.focus();
   }
   function siteButtons() {
     const rows = $("sites").children;
-    for (const r of rows) r.querySelector("button").style.visibility = rows.length > 1 || r.querySelector("input").value ? "visible" : "hidden";
+    for (const r of rows) r.querySelector("button").style.visibility = rows.length > 1 || r.querySelector(".url").value || r.querySelector(".amount").value ? "visible" : "hidden";
   }
   $("sites").addEventListener("input", siteButtons);
-  $("addSite").onclick = () => addSiteRow("", true);
-  const siteValues = () => [...$("sites").querySelectorAll("input")].map(i => fixUrl(i.value)).filter(Boolean);
+  $("addSite").onclick = () => addSiteRow({}, true);
+  // Reads the rows; returns null (and points at the field) if a price isn't a number.
+  function siteValues() {
+    const out = [];
+    for (const r of $("sites").children) {
+      const url = fixUrl(r.querySelector(".url").value), t = r.querySelector(".amount").value.trim(), price = parsePrice(t);
+      if (t && price == null) { r.querySelector(".amount").focus(); toast("The price should be a number, like 1299.90"); return null; }
+      if (url || price != null) out.push({ url, price, currency: r.querySelector("select").value });
+    }
+    return out;
+  }
+  // Older items kept sites as plain links and one price for the whole item; that price goes to the first website.
+  function normSites(it) {
+    let sites = Array.isArray(it.sites) ? it.sites : [];
+    sites = sites.map(x => typeof x === "string" ? { url: x, price: null, currency: it.currency || "TRY" }
+      : { url: String(x?.url || ""), price: typeof x?.price === "number" && isFinite(x.price) ? x.price : null, currency: CURRENCIES.includes(x?.currency) ? x.currency : "TRY" })
+      .filter(x => x.url || x.price != null);
+    if (Array.isArray(it.sites) && it.sites.every(x => typeof x === "string") && it.price != null) {
+      if (sites.length) sites[0].price = it.price; else sites.push({ url: "", price: it.price, currency: it.currency || "TRY" });
+    }
+    return sites;
+  }
+  // The headline price is the cheapest website (in the currency most of its prices use).
+  function best(sites) {
+    const priced = sites.filter(x => x.price != null);
+    if (!priced.length) return null;
+    const n = {}; for (const x of priced) n[x.currency] = (n[x.currency] || 0) + 1;
+    const cur = Object.keys(n).sort((a, b) => n[b] - n[a] || priced.findIndex(x => x.currency === a) - priced.findIndex(x => x.currency === b))[0];
+    return priced.filter(x => x.currency === cur).reduce((m, x) => x.price < m.price ? x : m);
+  }
+  function upgrade(it) {
+    if (it.deleted) return it;
+    const sites = normSites(it), b = best(sites);
+    return Object.assign(it, { sites, price: b ? b.price : null, currency: b ? b.currency : (it.currency || "TRY") });
+  }
 
   // ---- Picture ----
   function setPicture(src) {
@@ -336,7 +371,7 @@
     const q = search.value.trim(), ql = q.toLocaleLowerCase();
     const all = live();
     let shown = all.filter(i => show === "all" || (show === "bought" ? i.bought : !i.bought));
-    if (q) shown = shown.filter(i => [i.name, i.note, ...(i.sites || [])].join("\n").toLocaleLowerCase().includes(ql));
+    if (q) shown = shown.filter(i => [i.name, i.note, ...(i.sites || []).map(x => x.url)].join("\n").toLocaleLowerCase().includes(ql));
     shown = sorted(shown);
 
     // Summary: how many, and the total still to buy per currency.
@@ -358,8 +393,9 @@
     }
     for (const it of shown) {
       const li = document.createElement("li"); li.className = "item" + (it.bought ? " bought" : "");
-      const th = document.createElement(it.sites?.[0] ? "a" : "div"); th.className = "thumb";
-      if (it.sites?.[0]) { th.href = it.sites[0]; th.target = "_blank"; th.rel = "noopener"; th.setAttribute("aria-label", `Open ${it.name || "product"} in a shop`); }
+      const link = (best(it.sites) || it.sites.find(x => x.url) || {}).url || it.sites.find(x => x.url)?.url;
+      const th = document.createElement(link ? "a" : "div"); th.className = "thumb";
+      if (link) { th.href = link; th.target = "_blank"; th.rel = "noopener"; th.setAttribute("aria-label", `Open ${it.name || "product"} in a shop`); }
       if (it.picture) {
         const img = document.createElement("img"); img.src = it.picture; img.alt = ""; img.loading = "lazy";
         img.referrerPolicy = "no-referrer";
@@ -371,14 +407,20 @@
       const body = document.createElement("div"); body.className = "body";
       const h = document.createElement("h2"); highlight(h, it.name || "Untitled", q);
       const cost = document.createElement("div");
-      if (it.price != null) { cost.className = "cost"; cost.textContent = money(it.price, it.currency); }
+      if (it.price != null) { cost.className = "cost"; cost.textContent = (it.sites.filter(x => x.price != null).length > 1 ? "from " : "") + money(it.price, it.currency); }
       else { cost.className = "cost none"; cost.textContent = "No price yet"; }
       body.append(h, cost);
-      if (it.sites?.length) {
+      if (it.sites.length) {
         const links = document.createElement("div"); links.className = "links";
-        for (const s of it.sites) {
-          const a = document.createElement("a"); a.href = s; a.target = "_blank"; a.rel = "noopener";
-          highlight(a, "↗ " + host(s), q); a.title = s; links.append(a);
+        const top = best(it.sites);
+        for (const x of it.sites) {
+          const row = document.createElement("div"); row.className = "shop" + (x === top && it.sites.filter(y => y.price != null).length > 1 ? " best" : "");
+          let name;
+          if (x.url) { name = document.createElement("a"); name.href = x.url; name.target = "_blank"; name.rel = "noopener"; name.title = x.url; highlight(name, "↗ " + host(x.url), q); }
+          else { name = document.createElement("span"); name.className = "nolink"; name.textContent = "No website"; }
+          const amt = document.createElement("span"); amt.className = "amt";
+          amt.textContent = x.price != null ? money(x.price, x.currency) : "—";
+          row.append(name, amt); links.append(row);
         }
         body.append(links);
       }
@@ -403,7 +445,7 @@
   // ---- Add / edit / remove ----
   function resetForm() {
     editingId = null;
-    $("name").value = ""; $("price").value = ""; $("note").value = "";
+    $("name").value = ""; $("note").value = "";
     $("sites").textContent = ""; addSiteRow();
     setPicture("");
     $("save").textContent = "Add to list"; $("cancel").hidden = true; $("hint").textContent = "";
@@ -412,11 +454,9 @@
     const it = items.find(x => x.id === id); if (!it) return;
     editingId = id;
     $("name").value = it.name || "";
-    $("price").value = it.price != null ? String(it.price) : "";
-    $("currency").value = it.currency || "TRY";
     $("note").value = it.note || "";
     $("sites").textContent = "";
-    (it.sites?.length ? it.sites : [""]).forEach(s => addSiteRow(s));
+    (it.sites.length ? it.sites : [{}]).forEach(x => addSiteRow(x));
     setPicture(it.picture || "");
     $("save").textContent = "Save changes"; $("cancel").hidden = false;
     $("hint").textContent = `Editing “${it.name || "Untitled"}”`;
@@ -450,9 +490,9 @@
     e.preventDefault();
     const name = $("name").value.trim();
     if (!name) { $("name").focus(); toast("Give it a name first."); return; }
-    const priceText = $("price").value.trim(), price = parsePrice(priceText);
-    if (priceText && price == null) { $("price").focus(); toast("The price should be a number, like 1299.90"); return; }
-    const data = { name, sites: siteValues(), price, currency: $("currency").value, picture, note: $("note").value.replace(/\s+$/, "") };
+    const sites = siteValues(); if (!sites) return;
+    const b = best(sites);
+    const data = { name, sites, price: b ? b.price : null, currency: b ? b.currency : lastCurrency, picture, note: $("note").value.replace(/\s+$/, "") };
     const now = Date.now();
     const backup = JSON.stringify(items);
     if (editingId) {
@@ -462,7 +502,7 @@
       items.push({ id: uid(), ...data, bought: false, created: now, updated: now });
     }
     if (!persist()) { items = JSON.parse(backup); return; }
-    localStorage.setItem(KEY + ".currency", $("currency").value);
+    const usedCur = sites.find(x => x.price != null)?.currency; if (usedCur) { lastCurrency = usedCur; localStorage.setItem(KEY + ".currency", usedCur); }
     const wasEditing = !!editingId;
     resetForm(); search.value = "";
     if (!wasEditing && show === "bought") setShow("all");
@@ -470,7 +510,7 @@
     toast(wasEditing ? "Saved." : `Added “${name}”.`);
   });
   form.addEventListener("keydown", e => {
-    if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.closest(".site")) { e.preventDefault(); addSiteRow("", true); }
+    if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.closest(".site")) { e.preventDefault(); addSiteRow({}, true); }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
   });
   $("cancel").onclick = resetForm;
@@ -500,14 +540,14 @@
       let added = 0;
       for (const n of incoming) {
         if (!n || typeof n.name !== "string") continue;
-        const it = {
+        const it = upgrade({
           id: typeof n.id === "string" ? n.id : uid(), name: n.name,
-          sites: Array.isArray(n.sites) ? n.sites.map(String).filter(Boolean) : [],
+          sites: Array.isArray(n.sites) ? n.sites : [],
           price: typeof n.price === "number" && isFinite(n.price) ? n.price : null,
           currency: String(n.currency || "TRY"), picture: typeof n.picture === "string" ? n.picture : "",
           note: String(n.note || ""), bought: !!n.bought, boughtAt: n.boughtAt || null,
           created: Number(n.created) || Date.now(), updated: Number(n.updated) || Date.now()
-        };
+        });
         const i = items.findIndex(x => x.id === it.id);
         if (i >= 0) { if (items[i].deleted || it.updated > (items[i].updated || 0)) items[i] = it; }
         else { items.push(it); added++; }
@@ -518,7 +558,6 @@
   };
 
   window.addEventListener("storage", e => { if (e.key === KEY) { items = load(); render(); } });
-  $("currency").value = localStorage.getItem(KEY + ".currency") || "TRY";
   resetForm();
   render();
 })();
