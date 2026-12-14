@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+<link rel="icon" href="../../favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<title>Perfumes · dwine1.xyz</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+  /* Layout: header, a form card to add a perfume (details on the left, photos on the right), filters, then the
+     perfumes grouped by category as grids of cards. Tapping a card's picture opens all its photos large. */
+  :root {
+    --bg: #f5f1f0; --fg: #1d1719; --muted: #6c6064; --line: #ded4d4; --accent: #8a2f62;
+    --card: #ffffff; --danger: #b42318; --mark: #ffe58a; --soft: #eee6e6; --star: #c98a10;
+    --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+    --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #141012; --fg: #eee6e9; --muted: #a8999f; --line: #32292d; --accent: #e79bc6; --card: #1d181a; --danger: #ff8a7a; --mark: #6b5a12; --soft: #292226; --star: #f2c14e; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.5; }
+  .wrap {
+    max-width: 68rem; margin: 0 auto; padding-block: 2rem 4rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 2rem;
+  }
+  .back { font-family: var(--mono); font-size: .85rem; color: var(--accent); text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, .add-photo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.05; margin: 0; }
+  .lede { margin: .5rem 0 0; color: var(--muted); max-width: 42rem; }
+  main { display: grid; gap: 1.5rem; border-top: 1px solid var(--line); padding-top: 1.5rem; }
+
+  form { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem; display: grid; gap: 1.1rem;
+         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "fields pics" "foot foot"; }
+  .fields { grid-area: fields; display: grid; gap: .9rem; align-content: start; grid-template-columns: 1fr 1fr; }
+  .fields > .full { grid-column: 1 / -1; }
+  .pics { grid-area: pics; display: grid; gap: .5rem; align-content: start; }
+  .foot { grid-area: foot; display: flex; gap: .5rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+  @media (max-width: 720px) { form { grid-template-columns: 1fr; grid-template-areas: "fields" "pics" "foot"; } }
+  @media (max-width: 420px) { .fields { grid-template-columns: 1fr; } }
+  .lbl { display: block; font-family: var(--mono); font-size: .75rem; color: var(--muted); margin-bottom: .3rem; }
+  input, textarea, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .55rem .7rem; width: 100%; }
+  textarea { min-height: 3.6rem; resize: vertical; }
+  #name { font-weight: 700; font-size: 1.05rem; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .chip { font-size: .85rem; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); display: inline-flex; gap: .35rem; align-items: center; }
+  .chip[aria-pressed="true"], .chip[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
+  .chip.new { border-style: dashed; color: var(--accent); }
+  .chip .n { font-family: var(--mono); font-size: .72rem; opacity: .75; }
+  .chip .x { font-size: .95rem; line-height: 1; opacity: .7; padding-left: .1rem; }
+  .stars { display: inline-flex; gap: .1rem; }
+  .stars button { border: 0; background: none; padding: .1rem .15rem; font-size: 1.45rem; line-height: 1; color: var(--line); }
+  .stars button.on { color: var(--star); }
+
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .5rem; }
+  .ph { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+  .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ph .tag { position: absolute; left: .3rem; top: .3rem; background: var(--accent); color: var(--bg); font-family: var(--mono); font-size: .65rem; padding: .05rem .35rem; border-radius: 4px; }
+  .ph .ctl { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; background: linear-gradient(transparent, rgba(0,0,0,.55)); padding: .5rem .25rem .25rem; }
+  .ph .ctl button { background: rgba(255,255,255,.92); color: #1d1719; border: 0; border-radius: 6px; padding: 0; width: 1.8rem; height: 1.8rem; font-size: .9rem; }
+  .ph .ctl button[disabled] { opacity: .35; cursor: default; }
+  .add-photo { aspect-ratio: 1; border: 1.5px dashed var(--line); border-radius: 10px; background: var(--bg); display: grid; place-items: center; text-align: center;
+               color: var(--muted); font-size: .8rem; padding: .5rem; cursor: pointer; line-height: 1.3; }
+  .add-photo b { display: block; font-size: 1.6rem; color: var(--accent); font-weight: 400; }
+  .pics.over .add-photo, .pics.over .photos { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 10px; }
+  .pics .row { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .hint { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+
+  button { font: inherit; font-size: .9rem; cursor: pointer; border-radius: 8px; padding: .45rem .85rem; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
+  button.danger { color: var(--danger); }
+  button:hover { filter: brightness(.96); }
+
+  .tools { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .tools input[type=search] { flex: 1 1 14rem; width: auto; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { border: 0; border-radius: 0; background: var(--card); }
+  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .tools select { width: auto; }
+  .summary { font-family: var(--mono); font-size: .8rem; color: var(--muted); flex: 1; }
+  .cloud-note { font-size: .85rem; color: var(--muted); background: var(--soft); border-radius: 10px; padding: .6rem .8rem; margin: 0; }
+  .cloud-note a { color: var(--accent); }
+
+  section.group { display: grid; gap: .7rem; }
+  section.group h2 { font-family: var(--display); font-weight: 800; font-size: 1.4rem; margin: .4rem 0 0; display: flex; gap: .6rem; align-items: baseline; }
+  section.group h2 .n { font-family: var(--mono); font-weight: 400; font-size: .8rem; color: var(--muted); }
+  ul.grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); }
+  @media (max-width: 560px) { ul.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .body { padding: .6rem .65rem .7rem; } .actions { padding: 0 .65rem .7rem; } .scent, .note { font-size: .82rem; } }
+  li.item { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  li.item.gone { opacity: .62; }
+  .cover { position: relative; aspect-ratio: 4 / 5; background: var(--soft); display: grid; place-items: center; color: var(--muted); font-size: 2.4rem; border: 0; border-radius: 0; padding: 0; width: 100%; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }
+  .cover .count { position: absolute; right: .5rem; bottom: .5rem; background: rgba(0,0,0,.62); color: #fff; font-family: var(--mono); font-size: .72rem; padding: .1rem .45rem; border-radius: 999px; }
+  .strip { display: flex; gap: 3px; padding: 3px; background: var(--soft); overflow-x: auto; }
+  .strip button { flex: 0 0 auto; width: 2.6rem; height: 2.6rem; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #fff; }
+  .strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .body { padding: .75rem .9rem .9rem; display: grid; gap: .35rem; flex: 1; align-content: start; }
+  .brand { font-family: var(--mono); font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
+  li.item h3 { font-size: 1.08rem; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+  .facts { display: flex; flex-wrap: wrap; gap: .3rem; font-size: .78rem; }
+  .facts span { background: var(--soft); border-radius: 999px; padding: .05rem .55rem; }
+  .facts .status { background: var(--accent); color: var(--bg); }
+  .rate { color: var(--star); letter-spacing: .05em; }
+  .scent, .note { margin: 0; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .scent { color: var(--fg); }
+  .scent b { font-family: var(--mono); font-weight: 400; font-size: .72rem; color: var(--muted); }
+  .note { color: var(--muted); }
+  .actions { display: flex; gap: .4rem; justify-content: flex-end; padding: 0 .9rem .9rem; }
+  .actions button { padding: .35rem .7rem; font-size: .85rem; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; }
+  .empty { color: var(--muted); text-align: center; padding: 2rem 1rem; border: 1px dashed var(--line); border-radius: 12px; }
+
+  dialog#viewer { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100dvh; margin: 0; }
+  dialog#viewer::backdrop { background: rgba(10,6,8,.92); }
+  .vw { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: #fff; background: #120d10; }
+  .vw header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .7rem 1rem; padding-top: max(.7rem, env(safe-area-inset-top, 0px)); }
+  .vw header .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vw header .t small { font-family: var(--mono); font-weight: 400; opacity: .7; margin-left: .5rem; }
+  .vw button { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); }
+  .vw .stage { position: relative; min-height: 0; overflow: hidden; touch-action: pan-y; }
+  .vw .stage img { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 7rem); max-height: calc(100% - 2rem); object-fit: contain; border-radius: 6px; background: #fff; }
+  .vw .stage .msg { font-family: var(--mono); font-size: .8rem; opacity: .8; position: absolute; bottom: .2rem; left: 0; right: 0; text-align: center; }
+  .vw .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 2.8rem; height: 2.8rem; border-radius: 50%; padding: 0; font-size: 1.3rem; }
+  .vw .prev { left: .5rem; } .vw .next { right: .5rem; }
+  @media (max-width: 600px) { .vw .stage img { max-width: calc(100% - 1rem); max-height: calc(100% - 4.5rem); } .vw .nav { top: auto; bottom: .5rem; transform: none; } }
+  .vw .thumbs { display: flex; gap: .4rem; justify-content: center; padding: .7rem; padding-bottom: max(.7rem, env(safe-area-inset-bottom, 0px)); overflow-x: auto; }
+  .vw .thumbs button { width: 3.4rem; height: 3.4rem; padding: 0; overflow: hidden; border-radius: 6px; flex: 0 0 auto; opacity: .55; background: #fff; }
+  .vw .thumbs button[aria-current="true"] { opacity: 1; border-color: #fff; border-width: 2px; }
+  .vw .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: .6rem .8rem .6rem 1rem; border-radius: 10px; display: flex; gap: .75rem; align-items: center; max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 5; }
+  .toast button { background: transparent; color: var(--bg); border-color: var(--bg); padding: .25rem .6rem; }
+  .toast[hidden] { display: none; }
+</style>
+<script src="../../sync.js?v=3" data-keys="dwine1-perfumes-v1 dwine1-perfumes-v1.cats"></script>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="../../index.html">← All projects</a>
+    <header>
+      <h1>Perfumes</h1>
+      <p class="lede">Your perfumes with as many photos as you like, each one put in a category (Floral, Woody, Fresh… or your own). See them grouped by category, filter, search, and tap a picture to see all its photos large.</p>
+    </header>
+    <main>
+      <form id="form" autocomplete="off" novalidate>
+        <div class="fields">
+          <div class="full">
+            <label class="lbl" for="name">Perfume name</label>
+            <input id="name" maxlength="200" placeholder="e.g. Bleu de Chanel">
+          </div>
+          <div>
+            <label class="lbl" for="brand">Brand / house</label>
+            <input id="brand" maxlength="120" placeholder="e.g. Chanel" list="brandList">
+            <datalist id="brandList"></datalist>
+          </div>
+          <div>
+            <label class="lbl" for="conc">Type</label>
+            <select id="conc">
+              <option value="">—</option>
+              <option>Extrait / Parfum</option>
+              <option>Eau de Parfum</option>
+              <option>Eau de Toilette</option>
+              <option>Eau de Cologne</option>
+              <option>Body mist</option>
+              <option>Oil</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="full">
+            <span class="lbl" id="catLabel">Category</span>
+            <div class="chips" id="catChips" role="radiogroup" aria-labelledby="catLabel"></div>
+          </div>
+          <div class="full">
+            <span class="lbl" id="statusLabel">Status</span>
+            <div class="chips" id="statusChips" role="radiogroup" aria-labelledby="statusLabel"></div>
+          </div>
+          <div>
+            <label class="lbl" for="size">Bottle size (ml)</label>
+            <input id="size" inputmode="decimal" maxlength="10" placeholder="e.g. 100">
+          </div>
+          <div>
+            <span class="lbl" id="rateLabel">My rating</span>
+            <div class="stars" id="stars" role="radiogroup" aria-labelledby="rateLabel"></div>
+          </div>
+          <div class="full">
+            <label class="lbl" for="scent">Scent notes (optional)</label>
+            <textarea id="scent" placeholder="Bergamot, lavender, vanilla, sandalwood…"></textarea>
+          </div>
+          <div class="full">
+            <label class="lbl" for="note">My note (optional)</label>
+            <textarea id="note" placeholder="When you wear it, where you bought it, what people said…"></textarea>
+          </div>
+        </div>
+        <div class="pics" id="pics">
+          <span class="lbl">Photos · the first one is the cover</span>
+          <div class="photos" id="photos"></div>
+          <div class="row">
+            <button type="button" id="picUrl">Add image link</button>
+          </div>
+          <span class="hint">Choose several at once, drop them here, or paste (Ctrl/⌘ + V).</span>
+          <input type="file" id="picFile" accept="image/*" multiple hidden>
+        </div>
+        <div class="foot">
+          <span class="hint" id="hint" style="margin-right:auto"></span>
+          <button type="button" id="cancel" hidden>Cancel edit</button>
+          <button type="submit" class="primary" id="save">Add perfume</button>
+        </div>
+      </form>
+
+      <div class="tools">
+        <input id="search" type="search" placeholder="Search perfumes, brands, notes" aria-label="Search perfumes">
+        <select id="statusFilter" aria-label="Show status">
+          <option value="">Any status</option>
+        </select>
+        <select id="sort" aria-label="Sort">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="name">Name A–Z</option>
+          <option value="brand">Brand A–Z</option>
+          <option value="rating">Best rated</option>
+        </select>
+      </div>
+      <div class="chips" id="catFilter" role="group" aria-label="Show category"></div>
+      <div class="tools">
+        <span class="summary" id="summary"></span>
+        <button type="button" id="export" title="Backup file with photos, you can import it later">Backup</button>
+        <button type="button" id="import">Import</button>
+        <input type="file" id="file" accept="application/json,.json" hidden>
+      </div>
+      <p class="cloud-note" id="cloudNote" hidden></p>
+      <div id="list"></div>
+    </main>
+  </div>
+
+  <dialog id="viewer" aria-label="Photos">
+    <div class="vw">
+      <header><span class="t" id="vTitle"></span><button type="button" id="vClose">Close</button></header>
+      <div class="stage" id="vStage">
+        <img id="vImg" alt="">
+        <span class="msg" id="vMsg"></span>
+        <button type="button" class="nav prev" id="vPrev" aria-label="Previous photo">‹</button>
+        <button type="button" class="nav next" id="vNext" aria-label="Next photo">›</button>
+      </div>
+      <div class="thumbs" id="vThumbs"></div>
+    </div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="undo" hidden>Undo</button></div>
+
+<script>
+(() => {
+  // Perfume details live in localStorage and are synced across devices by sync.js (encrypted with your PIN).
+  // Every photo gets a small thumbnail that is stored with the details, so covers show on every device. The full
+  // size photo is kept in this browser's IndexedDB and, when you are signed in, uploaded encrypted (its own random
+  // key) through the same dwine1_file_* functions the Files page uses, so other devices can open it full size.
+  // Removed perfumes stay as tombstones { id, deleted, updated, trash } so the removal syncs too.
+  const KEY = "dwine1-perfumes-v1", CATS = KEY + ".cats";
+  const SB = "https://mxzymqxbaoopwtwheyur.supabase.co";
+  const SB_KEY = "sb_publishable_S2tMEu7IVn-t9fqszeK76w_Gop4imSm"; // public key; never put a secret key here
+  const PART = 512 * 1024;
+  const DEFAULT_CATS = ["Fresh", "Citrus", "Aquatic", "Green", "Floral", "Fruity", "Sweet / Gourmand", "Woody", "Amber / Oriental", "Spicy", "Leather", "Musky", "Powdery", "Chypre", "Fougère"];
+  const NONE = "Uncategorised";
+  const STATUSES = [["own", "I own it"], ["want", "Want it"], ["sample", "Sample"], ["tried", "Tried"], ["empty", "Used up"]];
+  const STATUS_NAME = Object.fromEntries(STATUSES);
+  const $ = id => document.getElementById(id);
+  const form = $("form"), search = $("search");
+  let items = load();
+  let editingId = null, formPhotos = [], formCat = "", formStatus = "own", formRating = 0, catShow = "";
+  let lastRemoved = null, toastTimer = null, setupNeeded = false;
+
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY) || "[]");
+      return Array.isArray(d) ? d.filter(n => n && n.id).map(n => (n.deleted || Array.isArray(n.photos) ? n : Object.assign(n, { photos: [] }))) : [];
+    } catch { return []; }
+  }
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(items)); return true; }
+    catch { toast("This browser's storage is full. Remove some photos or old perfumes."); return false; }
+  }
+  const live = () => items.filter(i => !i.deleted);
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const fixUrl = u => { u = u.trim(); if (!u) return ""; return /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u; };
+  const signedIn = () => !!(window.DwineSync && DwineSync.signedIn());
+
+  // ---- Categories: the defaults, ones you add, and any a perfume already uses ----
+  function customCats() { try { const c = JSON.parse(localStorage.getItem(CATS) || "[]"); return Array.isArray(c) ? c.filter(x => typeof x === "string") : []; } catch { return []; } }
+  function allCats() {
+    const out = [...DEFAULT_CATS];
+    const add = c => { if (c && c !== NONE && !out.some(x => x.toLocaleLowerCase() === c.toLocaleLowerCase())) out.push(c); };
+    customCats().forEach(add); live().forEach(i => add(i.category));
+    return out;
+  }
+  function addCustomCat(name) {
+    const c = customCats();
+    if (!allCats().some(x => x.toLocaleLowerCase() === name.toLocaleLowerCase())) { c.push(name); localStorage.setItem(CATS, JSON.stringify(c)); }
+    return allCats().find(x => x.toLocaleLowerCase() === name.toLocaleLowerCase()) || name;
+  }
+  function removeCustomCat(name) {
+    localStorage.setItem(CATS, JSON.stringify(customCats().filter(x => x !== name)));
+  }
+  function drawCatChips() {
+    const box = $("catChips"); box.textContent = "";
+    const used = new Set(live().map(i => i.category));
+    const custom = new Set(customCats());
+    for (const c of allCats()) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(c === formCat)); b.textContent = c;
+      b.onclick = () => { formCat = formCat === c ? "" : c; drawCatChips(); };
+      if (custom.has(c) && !used.has(c) && c !== formCat) {
+        const x = document.createElement("span"); x.className = "x"; x.textContent = "×"; x.title = "Delete this category";
+        x.onclick = e => { e.stopPropagation(); removeCustomCat(c); drawCatChips(); renderFilters(); };
+        b.append(x);
+      }
+      box.append(b);
+    }
+    const nb = document.createElement("button"); nb.type = "button"; nb.className = "chip new"; nb.textContent = "+ New category";
+    nb.onclick = () => {
+      const n = (prompt("Name of the new category:") || "").trim().slice(0, 40);
+      if (!n) return;
+      formCat = addCustomCat(n); drawCatChips(); renderFilters();
+    };
+    box.append(nb);
+  }
+  function drawStatusChips() {
+    const box = $("statusChips"); box.textContent = "";
+    for (const [v, label] of STATUSES) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(v === formStatus)); b.textContent = label;
+      b.onclick = () => { formStatus = v; drawStatusChips(); };
+      box.append(b);
+    }
+  }
+  function drawStars() {
+    const box = $("stars"); box.textContent = "";
+    for (let n = 1; n <= 5; n++) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "★"; b.className = n <= formRating ? "on" : "";
+      b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(n === formRating)); b.setAttribute("aria-label", `${n} star${n > 1 ? "s" : ""}`);
+      b.onclick = () => { formRating = formRating === n ? 0 : n; drawStars(); };
+      box.append(b);
+    }
+  }
+  for (const [v, label] of STATUSES) $("statusFilter").append(new Option(label, v));
+
+  // ---- Device copy of full-size photos (IndexedDB) ----
+  const dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open("dwine1-perfumes", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("photos");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  dbp.catch(() => {});
+  function idb(mode, fn) {
+    return dbp.then(db => new Promise((res, rej) => {
+      const t = db.transaction("photos", mode), r = fn(t.objectStore("photos"));
+      t.oncomplete = () => res(r && "result" in r ? r.result : undefined);
+      t.onerror = t.onabort = () => rej(t.error);
+    }));
+  }
+  const putLocal = (id, blob) => idb("readwrite", s => s.put({ blob, at: Date.now() }, id));
+  const getLocal = id => idb("readonly", s => s.get(id)).then(v => v && v.blob).catch(() => undefined);
+  const delLocal = id => idb("readwrite", s => s.delete(id)).catch(() => {});
+  const allLocal = () => idb("readonly", s => s.getAll()).then(async vals => { const keys = await idb("readonly", s => s.getAllKeys()); return keys.map((k, i) => [k, vals[i]]); }).catch(() => []);
+  let onDevice = new Set();
+  idb("readonly", s => s.getAllKeys()).then(k => { onDevice = new Set(k); }).catch(() => {});
+
+  // ---- Encryption and online storage (same functions as the Files page) ----
+  const b64 = b => { let s = ""; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+  const fileKey = raw => crypto.subtle.importKey("raw", unb64(raw), "AES-GCM", false, ["encrypt", "decrypt"]);
+  async function rpc(fn, body) {
+    const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    if (r.status === 404) { setupNeeded = true; showNote(); throw new Error("online photo storage isn't switched on yet"); }
+    if (!r.ok) throw new Error(`${fn} ${r.status}`);
+    setupNeeded = false;
+    const t = await r.text(); return t ? JSON.parse(t) : null;
+  }
+  function findPhoto(pid) { for (const i of items) if (!i.deleted) { const p = i.photos.find(x => x.id === pid); if (p) return [i, p]; } return []; }
+  async function upload(itemId, p) {
+    const blob = await getLocal(p.id); if (!blob) return;
+    const key = await fileKey(p.fkey), parts = Math.max(1, Math.ceil(blob.size / PART));
+    for (let n = 0; n < parts; n++) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, await blob.slice(n * PART, (n + 1) * PART).arrayBuffer());
+      await rpc("dwine1_file_put", { p_id: p.fid, p_n: n, p_data: b64(iv) + "." + b64(ct) });
+    }
+    items = load();
+    const [, q] = findPhoto(p.id);
+    if (q && q.fid === p.fid) { q.cloud = true; q.parts = parts; const it = items.find(x => x.id === itemId); if (it) it.updated = Date.now(); persist(); }
+  }
+  async function fullPhoto(p) {
+    const local = await getLocal(p.id);
+    if (local) return local;
+    if (!p.cloud || !p.fid) return null;
+    const key = await fileKey(p.fkey), chunks = [];
+    for (let n = 0; n < (p.parts || 1); n++) {
+      const s = await rpc("dwine1_file_get", { p_id: p.fid, p_n: n });
+      if (!s) throw new Error("missing");
+      const [iv, ct] = s.split(".");
+      chunks.push(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, key, unb64(ct)));
+    }
+    const blob = new Blob(chunks, { type: "image/jpeg" });
+    putLocal(p.id, blob).then(() => onDevice.add(p.id)).catch(() => {});
+    return blob;
+  }
+
+  // Background job: upload new photos, delete removed ones online, and clear photos this device no longer needs.
+  let working = false;
+  async function work() {
+    if (working) return; working = true;
+    try {
+      const keep = new Set(formPhotos.map(p => p.id));
+      for (const i of live()) for (const p of i.photos) keep.add(p.id);
+      if (lastRemoved) for (const p of lastRemoved.photos || []) keep.add(p.id);
+      for (const [k, v] of await allLocal()) if (!keep.has(k) && Date.now() - ((v && v.at) || 0) > 3600e3) { await delLocal(k); onDevice.delete(k); }
+      if (!signedIn() || !navigator.onLine) return;
+      items = load();
+      for (const it of items.filter(i => Array.isArray(i.trash) && i.trash.some(t => Date.now() - t.at > 10000))) {
+        for (const t of it.trash.filter(t => Date.now() - t.at > 10000)) {
+          await rpc("dwine1_file_delete", { p_id: t.fid });
+          items = load();
+          const cur = items.find(x => x.id === it.id);
+          if (cur && cur.trash) { cur.trash = cur.trash.filter(x => x.fid !== t.fid); if (!cur.trash.length) delete cur.trash; cur.updated = Date.now(); persist(); }
+        }
+      }
+      for (const it of live()) for (const p of it.photos) {
+        if (p.cloud || p.link || !onDevice.has(p.id)) continue;
+        await upload(it.id, p);
+        if (setupNeeded) return;
+      }
+    } catch { /* tried again shortly */ }
+    finally { working = false; showNote(); }
+  }
+  setInterval(work, 5000);
+  window.addEventListener("online", work);
+
+  function showNote() {
+    const n = $("cloudNote"), waiting = live().some(i => i.photos.some(p => !p.cloud && !p.link));
+    let html = "";
+    if (setupNeeded && waiting) html = `Full-size photos are only on this device for now (small previews do sync). To open them full size on your other devices, switch on online storage once on the <a href="../files/index.html">Files</a> page.`;
+    else if (!signedIn() && waiting) html = "Sign in with your PIN (bottom left) to sync your perfumes and photos to your other devices.";
+    n.innerHTML = html; n.hidden = !html;
+  }
+
+  // ---- Photos in the form ----
+  function loadImage(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); res(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
+      img.src = url;
+    });
+  }
+  function draw(img, max) {
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+  const toBlob = (c, q) => new Promise(r => c.toBlob(r, "image/jpeg", q));
+  async function takeFiles(files) {
+    const imgs = [...files].filter(f => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(f.name));
+    if (!imgs.length) { toast("That isn't a picture."); return; }
+    let bad = 0;
+    for (const f of imgs) {
+      try {
+        const img = await loadImage(f);
+        const full = await toBlob(draw(img, 1800), .85);
+        let q = .72, thumb = draw(img, 300).toDataURL("image/jpeg", q);
+        while (thumb.length > 16000 && q > .4) { q -= .1; thumb = draw(img, 300).toDataURL("image/jpeg", q); }
+        const p = { id: uid(), thumb, fid: hex(crypto.getRandomValues(new Uint8Array(32))), fkey: b64(crypto.getRandomValues(new Uint8Array(32))) };
+        await putLocal(p.id, full); onDevice.add(p.id);
+        formPhotos.push(p); drawPhotos();
+      } catch { bad++; }
+    }
+    if (bad) toast(bad === 1 ? "One picture couldn't be read." : `${bad} pictures couldn't be read.`);
+  }
+  function drawPhotos() {
+    const box = $("photos"); box.textContent = "";
+    formPhotos.forEach((p, i) => {
+      const d = document.createElement("div"); d.className = "ph";
+      const img = document.createElement("img"); img.src = p.thumb || p.link; img.alt = `Photo ${i + 1}`; img.referrerPolicy = "no-referrer";
+      d.append(img);
+      if (i === 0) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "Cover"; d.append(t); }
+      const ctl = document.createElement("div"); ctl.className = "ctl";
+      const mk = (txt, label, fn, off) => { const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = label; b.setAttribute("aria-label", label); b.disabled = !!off; b.onclick = fn; return b; };
+      const move = dir => { const j = i + dir; [formPhotos[i], formPhotos[j]] = [formPhotos[j], formPhotos[i]]; drawPhotos(); };
+      ctl.append(
+        mk("◀", "Move left", () => move(-1), i === 0),
+        mk("✕", "Remove photo", () => { formPhotos.splice(i, 1); drawPhotos(); }),
+        mk("▶", "Move right", () => move(1), i === formPhotos.length - 1));
+      d.append(ctl); box.append(d);
+    });
+    const add = document.createElement("div"); add.className = "add-photo"; add.tabIndex = 0; add.setAttribute("role", "button");
+    add.innerHTML = `<span><b>+</b>${formPhotos.length ? "Add more photos" : "Add photos"}</span>`;
+    add.onclick = () => $("picFile").click();
+    add.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("picFile").click(); } };
+    box.append(add);
+  }
+  $("picFile").onchange = e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) takeFiles(f); };
+  const pics = $("pics");
+  ["dragenter", "dragover"].forEach(t => pics.addEventListener(t, e => { e.preventDefault(); pics.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => pics.addEventListener(t, () => pics.classList.remove("over")));
+  pics.addEventListener("drop", e => {
+    e.preventDefault();
+    if (e.dataTransfer.files.length) return takeFiles(e.dataTransfer.files);
+    const u = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).trim();
+    if (/^https?:\/\//i.test(u)) { formPhotos.push({ id: uid(), link: u }); drawPhotos(); }
+  });
+  document.addEventListener("paste", e => {
+    if ($("viewer").open) return;
+    const f = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
+    if (f.length) { e.preventDefault(); takeFiles(f); }
+  });
+  $("picUrl").onclick = () => {
+    const u = prompt("Paste the link of a picture (right-click a picture → Copy image address):", "");
+    if (u && u.trim()) { formPhotos.push({ id: uid(), link: fixUrl(u) }); drawPhotos(); }
+  };
+
+  // ---- List ----
+  function highlight(el, text, q) {
+    el.textContent = "";
+    if (!q) { el.textContent = text; return; }
+    const lower = text.toLocaleLowerCase(), ql = q.toLocaleLowerCase();
+    let i = 0, j;
+    while ((j = lower.indexOf(ql, i)) !== -1) {
+      el.append(text.slice(i, j));
+      const m = document.createElement("mark"); m.textContent = text.slice(j, j + q.length); el.append(m);
+      i = j + q.length;
+    }
+    el.append(text.slice(i));
+  }
+  function sorted(arr) {
+    const by = $("sort").value, s = x => (x || "").toLocaleLowerCase();
+    return [...arr].sort((a, b) => {
+      if (by === "old") return a.created - b.created;
+      if (by === "name") return s(a.name).localeCompare(s(b.name));
+      if (by === "brand") return s(a.brand).localeCompare(s(b.brand)) || s(a.name).localeCompare(s(b.name));
+      if (by === "rating") return (b.rating || 0) - (a.rating || 0) || b.created - a.created;
+      return b.created - a.created;
+    });
+  }
+  function renderFilters() {
+    const box = $("catFilter"); box.textContent = "";
+    const all = live(), count = {};
+    for (const i of all) { const c = i.category || NONE; count[c] = (count[c] || 0) + 1; }
+    if (catShow && !count[catShow]) catShow = "";
+    const chip = (label, val, n) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.setAttribute("aria-pressed", String(catShow === val));
+      b.append(label); if (n != null) { const s = document.createElement("span"); s.className = "n"; s.textContent = n; b.append(s); }
+      b.onclick = () => { catShow = val; renderFilters(); render(); };
+      box.append(b);
+    };
+    if (!all.length) return;
+    chip("All categories", "", all.length);
+    for (const c of [...allCats(), NONE]) if (count[c]) chip(c, c, count[c]);
+    const brands = [...new Set(all.map(i => i.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    $("brandList").textContent = ""; brands.forEach(b => $("brandList").append(new Option(b)));
+  }
+  const src = p => p.thumb || p.link || "";
+  function render() {
+    const q = search.value.trim(), ql = q.toLocaleLowerCase(), st = $("statusFilter").value;
+    const all = live();
+    let shown = all.filter(i => (!catShow || (i.category || NONE) === catShow) && (!st || i.status === st));
+    if (q) shown = shown.filter(i => [i.name, i.brand, i.category, i.conc, i.scent, i.note, STATUS_NAME[i.status]].join("\n").toLocaleLowerCase().includes(ql));
+    shown = sorted(shown);
+
+    const photos = all.reduce((n, i) => n + i.photos.length, 0);
+    $("summary").textContent = all.length ? `${all.length} perfume${all.length === 1 ? "" : "s"} · ${photos} photo${photos === 1 ? "" : "s"} · ${all.filter(i => i.status === "own").length} owned` : "";
+
+    const list = $("list"); list.textContent = "";
+    if (!shown.length) {
+      const p = document.createElement("p"); p.className = "empty";
+      p.textContent = !all.length ? "No perfumes yet. Add your first one above, with as many photos as you like." : "No perfume matches.";
+      list.append(p); showNote(); return;
+    }
+    const groups = new Map();
+    for (const c of [...allCats(), NONE]) groups.set(c, []);
+    for (const it of shown) { const c = it.category || NONE; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
+    for (const [cat, arr] of groups) {
+      if (!arr.length) continue;
+      const sec = document.createElement("section"); sec.className = "group";
+      const h = document.createElement("h2"); h.append(cat);
+      const n = document.createElement("span"); n.className = "n"; n.textContent = arr.length; h.append(n);
+      const ul = document.createElement("ul"); ul.className = "grid";
+      for (const it of arr) ul.append(card(it, q));
+      sec.append(h, ul); list.append(sec);
+    }
+    showNote();
+  }
+  function card(it, q) {
+    const li = document.createElement("li"); li.className = "item" + (it.status === "empty" ? " gone" : "");
+    const cov = document.createElement("button"); cov.type = "button"; cov.className = "cover";
+    if (it.photos.length) {
+      const img = document.createElement("img"); img.src = src(it.photos[0]); img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+      img.onerror = () => { img.remove(); cov.prepend("🧴"); };
+      cov.append(img);
+      if (it.photos.length > 1) { const c = document.createElement("span"); c.className = "count"; c.textContent = `1 / ${it.photos.length}`; cov.append(c); }
+      cov.setAttribute("aria-label", `See photos of ${it.name}`);
+      cov.onclick = () => openViewer(it.id, 0);
+    } else { cov.textContent = "🧴"; cov.setAttribute("aria-label", `Add photos to ${it.name}`); cov.onclick = () => startEdit(it.id); }
+    li.append(cov);
+    if (it.photos.length > 1) {
+      const strip = document.createElement("div"); strip.className = "strip";
+      it.photos.forEach((p, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", `Photo ${i + 1}`);
+        const img = document.createElement("img"); img.src = src(p); img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+        b.append(img); b.onclick = () => openViewer(it.id, i); strip.append(b);
+      });
+      li.append(strip);
+    }
+    const body = document.createElement("div"); body.className = "body";
+    if (it.brand) { const b = document.createElement("div"); b.className = "brand"; highlight(b, it.brand, q); body.append(b); }
+    const h = document.createElement("h3"); highlight(h, it.name || "Untitled", q); body.append(h);
+    const facts = document.createElement("div"); facts.className = "facts";
+    const fact = (t, cls) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = t; facts.append(s); };
+    if (it.status) fact(STATUS_NAME[it.status] || it.status, "status");
+    if (it.conc) fact(it.conc);
+    if (it.size) fact(`${it.size} ml`);
+    body.append(facts);
+    if (it.rating) { const r = document.createElement("div"); r.className = "rate"; r.textContent = "★".repeat(it.rating) + "☆".repeat(5 - it.rating); r.setAttribute("aria-label", `${it.rating} of 5 stars`); body.append(r); }
+    if (it.scent) { const p = document.createElement("p"); p.className = "scent"; const b = document.createElement("b"); b.textContent = "Notes · "; const s = document.createElement("span"); highlight(s, it.scent, q); p.append(b, s); body.append(p); }
+    if (it.note) { const p = document.createElement("p"); p.className = "note"; highlight(p, it.note, q); body.append(p); }
+    li.append(body);
+    const act = document.createElement("div"); act.className = "actions";
+    const edit = document.createElement("button"); edit.type = "button"; edit.textContent = "Edit"; edit.onclick = () => startEdit(it.id);
+    const del = document.createElement("button"); del.type = "button"; del.className = "danger"; del.textContent = "Remove";
+    del.setAttribute("aria-label", `Remove ${it.name || "perfume"}`); del.onclick = () => remove(it.id);
+    act.append(edit, del); li.append(act);
+    return li;
+  }
+
+  // ---- Photo viewer ----
+  let vItem = null, vIndex = 0, vUrl = null, vToken = 0;
+  function openViewer(id, i) {
+    vItem = items.find(x => x.id === id); if (!vItem || !vItem.photos.length) return;
+    $("vTitle").textContent = vItem.name || "Untitled";
+    if (vItem.brand) { const s = document.createElement("small"); s.textContent = vItem.brand; $("vTitle").append(s); }
+    const th = $("vThumbs"); th.textContent = "";
+    vItem.photos.forEach((p, j) => {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", `Photo ${j + 1}`);
+      const img = document.createElement("img"); img.src = src(p); img.alt = ""; img.referrerPolicy = "no-referrer"; b.append(img);
+      b.onclick = () => show(j); th.append(b);
+    });
+    th.hidden = vItem.photos.length < 2;
+    $("vPrev").hidden = $("vNext").hidden = vItem.photos.length < 2;
+    if (!$("viewer").open) $("viewer").showModal();
+    show(i);
+  }
+  async function show(i) {
+    const n = vItem.photos.length; vIndex = (i + n) % n;
+    const p = vItem.photos[vIndex], token = ++vToken;
+    [...$("vThumbs").children].forEach((b, j) => b.setAttribute("aria-current", String(j === vIndex)));
+    $("vThumbs").children[vIndex]?.scrollIntoView({ block: "nearest", inline: "center" });
+    const img = $("vImg"); img.referrerPolicy = "no-referrer"; img.alt = `Photo ${vIndex + 1} of ${n}`;
+    img.src = src(p); $("vMsg").textContent = n > 1 ? `${vIndex + 1} / ${n}` : "";
+    if (p.link) return;
+    try {
+      if (!p.cloud && !onDevice.has(p.id)) return;
+      if (!onDevice.has(p.id)) $("vMsg").textContent = "Loading full size…";
+      const blob = await fullPhoto(p);
+      if (token !== vToken || !blob) return;
+      if (vUrl) URL.revokeObjectURL(vUrl);
+      vUrl = URL.createObjectURL(blob); img.src = vUrl;
+      $("vMsg").textContent = n > 1 ? `${vIndex + 1} / ${n}` : "";
+    } catch { if (token === vToken) $("vMsg").textContent = "Couldn't load the full-size photo, showing the preview."; }
+  }
+  $("vPrev").onclick = () => show(vIndex - 1);
+  $("vNext").onclick = () => show(vIndex + 1);
+  $("vClose").onclick = () => $("viewer").close();
+  $("viewer").addEventListener("close", () => { vToken++; if (vUrl) { URL.revokeObjectURL(vUrl); vUrl = null; } $("vImg").removeAttribute("src"); });
+  $("viewer").addEventListener("keydown", e => { if (e.key === "ArrowLeft") show(vIndex - 1); if (e.key === "ArrowRight") show(vIndex + 1); });
+  $("vStage").addEventListener("click", e => { if (e.target === $("vStage")) $("viewer").close(); });
+  let sx = null;
+  $("vStage").addEventListener("pointerdown", e => { sx = e.clientX; });
+  $("vStage").addEventListener("pointerup", e => { if (sx != null && Math.abs(e.clientX - sx) > 50 && vItem.photos.length > 1) show(vIndex + (e.clientX < sx ? 1 : -1)); sx = null; });
+
+  // ---- Add / edit / remove ----
+  function resetForm() {
+    editingId = null; formPhotos = []; formCat = ""; formStatus = "own"; formRating = 0;
+    for (const id of ["name", "brand", "size", "scent", "note"]) $(id).value = "";
+    $("conc").value = "";
+    drawPhotos(); drawCatChips(); drawStatusChips(); drawStars();
+    $("save").textContent = "Add perfume"; $("cancel").hidden = true; $("hint").textContent = "";
+  }
+  function startEdit(id) {
+    const it = items.find(x => x.id === id); if (!it) return;
+    editingId = id;
+    $("name").value = it.name || ""; $("brand").value = it.brand || ""; $("size").value = it.size || "";
+    $("scent").value = it.scent || ""; $("note").value = it.note || ""; $("conc").value = it.conc || "";
+    formPhotos = it.photos.map(p => ({ ...p })); formCat = it.category || ""; formStatus = it.status || "own"; formRating = it.rating || 0;
+    drawPhotos(); drawCatChips(); drawStatusChips(); drawStars();
+    $("save").textContent = "Save changes"; $("cancel").hidden = false;
+    $("hint").textContent = `Editing “${it.name || "Untitled"}”`;
+    form.scrollIntoView({ behavior: "smooth", block: "start" }); $("name").focus({ preventScroll: true });
+  }
+  function remove(id) {
+    const it = items.find(x => x.id === id); if (!it) return;
+    lastRemoved = JSON.parse(JSON.stringify(it));
+    const trash = (it.trash || []).concat(it.photos.filter(p => p.fid && p.cloud).map(p => ({ fid: p.fid, at: Date.now() })));
+    for (const k of Object.keys(it)) if (!["id", "created"].includes(k)) delete it[k];
+    Object.assign(it, { deleted: true, updated: Date.now() }); if (trash.length) it.trash = trash;
+    persist();
+    if (editingId === id) resetForm();
+    renderFilters(); render();
+    toast(`Removed “${lastRemoved.name || "Untitled"}”`, true);
+  }
+  function toast(text, undo) {
+    $("toastText").textContent = text; $("undo").hidden = !undo; $("toast").hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; lastRemoved = null; }, 6000);
+  }
+  $("undo").onclick = () => {
+    if (lastRemoved) {
+      items = load();
+      const i = items.findIndex(x => x.id === lastRemoved.id);
+      const back = { ...lastRemoved, updated: Date.now() };
+      const fids = new Set(back.photos.map(p => p.fid));
+      if (back.trash) { back.trash = back.trash.filter(t => !fids.has(t.fid)); if (!back.trash.length) delete back.trash; }
+      if (i >= 0) items[i] = back; else items.push(back);
+      persist(); renderFilters(); render();
+    }
+    lastRemoved = null; $("toast").hidden = true;
+  };
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const name = $("name").value.trim();
+    if (!name) { $("name").focus(); toast("Give the perfume a name first."); return; }
+    const size = $("size").value.trim().replace(",", ".");
+    const data = {
+      name, brand: $("brand").value.trim(), category: formCat, status: formStatus, conc: $("conc").value,
+      size: size && isFinite(Number(size)) ? Number(size) : (size || ""), rating: formRating,
+      scent: $("scent").value.replace(/\s+$/, ""), note: $("note").value.replace(/\s+$/, ""), photos: formPhotos.map(p => ({ ...p }))
+    };
+    const now = Date.now(), backup = JSON.stringify(items);
+    items = load();
+    if (editingId) {
+      const it = items.find(x => x.id === editingId);
+      if (it) {
+        const keep = new Set(data.photos.map(p => p.id));
+        const gone = (it.photos || []).filter(p => !keep.has(p.id) && p.fid && p.cloud).map(p => ({ fid: p.fid, at: now }));
+        // A photo uploaded from another device while editing: keep its online flag.
+        for (const p of data.photos) { const o = (it.photos || []).find(x => x.id === p.id); if (o && o.cloud) { p.cloud = true; p.parts = o.parts; } }
+        Object.assign(it, data, { updated: now });
+        if (gone.length) it.trash = (it.trash || []).concat(gone);
+      }
+    } else items.push({ id: uid(), ...data, created: now, updated: now });
+    if (!persist()) { items = JSON.parse(backup); return; }
+    const was = !!editingId;
+    resetForm(); search.value = "";
+    renderFilters(); render(); work();
+    toast(was ? "Saved." : `Added “${name}”.`);
+  });
+  form.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
+    else if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
+  });
+  $("cancel").onclick = resetForm;
+  search.addEventListener("input", render);
+  $("sort").onchange = render;
+  $("statusFilter").onchange = render;
+
+  // ---- Backup / import (full-size photos go inside the file) ----
+  $("export").onclick = async () => {
+    const out = [];
+    for (const it of live()) {
+      const photos = [];
+      for (const p of it.photos) {
+        const q = { ...p };
+        try { const blob = await getLocal(p.id) || (p.cloud ? await fullPhoto(p) : null); if (blob) q.data = b64(await blob.arrayBuffer()); } catch {}
+        photos.push(q);
+      }
+      out.push({ ...it, photos });
+    }
+    const blob = new Blob([JSON.stringify({ app: "dwine1-perfumes", version: 1, categories: customCats(), items: out })], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `perfumes-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $("import").onclick = () => $("file").click();
+  $("file").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      const incoming = (Array.isArray(d) ? d : d.items) || [];
+      for (const c of d.categories || []) if (typeof c === "string" && c.trim()) addCustomCat(c.trim());
+      items = load();
+      let added = 0;
+      for (const n of incoming) {
+        if (!n || typeof n.name !== "string") continue;
+        const photos = [];
+        for (const p of Array.isArray(n.photos) ? n.photos : []) {
+          if (!p || typeof p !== "object") continue;
+          const q = { id: typeof p.id === "string" ? p.id : uid() };
+          if (typeof p.link === "string") q.link = p.link;
+          if (typeof p.thumb === "string") q.thumb = p.thumb;
+          if (typeof p.data === "string") {
+            try { await putLocal(q.id, new Blob([unb64(p.data)], { type: "image/jpeg" })); onDevice.add(q.id); } catch {}
+            if (p.fid && p.fkey) Object.assign(q, { fid: p.fid, fkey: p.fkey, cloud: !!p.cloud, parts: p.parts });
+            else Object.assign(q, { fid: hex(crypto.getRandomValues(new Uint8Array(32))), fkey: b64(crypto.getRandomValues(new Uint8Array(32))) });
+          } else if (p.fid && p.fkey && p.cloud) Object.assign(q, { fid: p.fid, fkey: p.fkey, cloud: true, parts: p.parts });
+          if (q.thumb || q.link) photos.push(q);
+        }
+        const it = {
+          id: typeof n.id === "string" ? n.id : uid(), name: n.name, brand: String(n.brand || ""), category: String(n.category || ""),
+          status: STATUS_NAME[n.status] ? n.status : "own", conc: String(n.conc || ""), size: n.size || "", rating: Math.max(0, Math.min(5, Number(n.rating) || 0)),
+          scent: String(n.scent || ""), note: String(n.note || ""), photos,
+          created: Number(n.created) || Date.now(), updated: Number(n.updated) || Date.now()
+        };
+        const i = items.findIndex(x => x.id === it.id);
+        if (i >= 0) { if (items[i].deleted || it.updated > (items[i].updated || 0)) items[i] = it; }
+        else { items.push(it); added++; }
+      }
+      persist(); renderFilters(); render(); work();
+      toast(`Imported ${added} new perfume${added === 1 ? "" : "s"}.`);
+    } catch { toast("That file isn't a Perfumes backup."); }
+  };
+
+  window.addEventListener("storage", e => {
+    if (e.key === KEY) { items = load(); renderFilters(); render(); }
+    if (e.key === CATS) { drawCatChips(); renderFilters(); render(); }
+  });
+  resetForm();
+  renderFilters();
+  render();
+  setTimeout(work, 1500);
+})();
+</script>
+<script src="../../top.js?v=1" defer></script>
+</body>
+</html>
