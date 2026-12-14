@@ -169,7 +169,7 @@
         <img class="thumb" alt="" loading="lazy" width="500" height="320">
         <span class="meta"><span class="num">Project ${String(i + 1).padStart(2, "0")}</span><time></time></span>
         <span class="info"><span class="name"><span></span><span class="arrow" aria-hidden="true">→</span></span><span class="desc"></span></span>`;
-      a.querySelector(".thumb").src = p.href.replace(/index\.html$/, "preview.webp");
+      a.querySelector(".thumb").src = p.href.replace(/index\.html$/, "preview.webp?v=2");
       a.querySelector(".name span").textContent = p.title;
       a.querySelector(".desc").textContent = p.description;
       const t = a.querySelector("time");
