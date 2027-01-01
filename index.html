@@ -99,13 +99,25 @@
   .sync-btn[data-sync-state="offline"]::before { background: #d23c3c; opacity: 1; }
   .sync-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sync-hint { color: var(--muted); font-size: .9rem; }
+  .sync-all {
+    font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer;
+    padding: .55rem 1rem; border-radius: 999px; border: 1px solid var(--accent);
+    background: var(--accent); color: #fff;
+  }
+  .sync-all:disabled { opacity: .7; cursor: progress; }
+  .sync-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Only shown once signed in. */
+  .sync-btn[data-sync-state="off"] ~ .sync-all, .sync-btn[data-sync-state="off"] ~ #sync-all-msg { display: none; }
+  .sync-btn:not([data-sync-state="off"]) ~ .sync-hint { display: none; }
+  .sync-all-msg { color: var(--muted); font-size: .9rem; }
+  #sync-all-msg.bad { color: #d23c3c; }
 
   .empty { color: var(--muted); padding: 1rem 0; margin: 0; }
   footer { font-family: var(--mono); font-size: .75rem; color: var(--muted); }
 
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
-<script src="sync.js?v=3" data-badge="off"></script>
+<script src="sync.js?v=4" data-badge="off"></script>
 </head>
 <body>
 
@@ -115,6 +127,8 @@
     <h1>Small projects<span class="dot">.</span></h1>
     <p class="lede">A running list of little things I build. Pick one to open it.</p>
     <p class="sync-row"><button type="button" class="sync-btn" data-sync-button data-sync-state="off">Sign in to sync</button>
+      <button type="button" class="sync-all" id="sync-all">Sync every page</button>
+      <span class="sync-all-msg" id="sync-all-msg" role="status"></span>
       <span class="sync-hint">One PIN keeps every project the same on all your devices.</span></p>
   </header>
 
@@ -184,6 +198,27 @@
 
   filter.addEventListener("input", () => render(filter.value));
   render("");
+</script>
+<script>
+  // "Sync every page": pulls and saves the synced data of every project at once, without opening each page.
+  // Keep this list in step with the data-keys of each project's sync.js tag.
+  (function () {
+    const ALL = ["dwine1-observations-v1", "world-time-zones", "dwine1-notes-v1", "dwine1-places-v1", "dwine1-files-v1",
+      "dwine1-things-v1", "dwine1-shopping-v1", "dwine1-books-v1", "dwine1-books-goal-v1", "dwine1-perfumes-v1",
+      "dwine1-perfumes-v1.cats", "dwine1-watchlist-v1"];
+    const btn = document.getElementById("sync-all"), msg = document.getElementById("sync-all-msg");
+    btn.addEventListener("click", async () => {
+      if (!window.DwineSync || !DwineSync.signedIn()) return;
+      btn.disabled = true; btn.textContent = "Syncing every page…";
+      msg.textContent = ""; msg.classList.remove("bad");
+      let r;
+      try { r = await DwineSync.syncEverything(ALL); } catch (e) { r = { total: 0, failed: 1 }; }
+      btn.disabled = false; btn.textContent = "Sync every page";
+      const time = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+      if (r.failed) { msg.textContent = `${r.failed} of ${r.total} could not sync (offline?). Try again.`; msg.classList.add("bad"); }
+      else msg.textContent = `All pages synced at ${time}.`;
+    });
+  })();
 </script>
 <script src="top.js?v=2" defer></script>
 </body>
