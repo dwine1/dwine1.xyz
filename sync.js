@@ -135,6 +135,7 @@
     const job = { again: false };
     running[k] = job;
     job.p = (async () => {
+      let ok = false;
       try {
         do {
           job.again = false;
@@ -142,9 +143,11 @@
         } while (job.again && creds);
         state = "ok";
         lastError = "";
+        ok = true;
       } catch (e) { state = "offline"; lastError = (e && e.message) || String(e); }
       delete running[k];
       say();
+      return ok;
     })();
     return job.p;
   }
@@ -336,6 +339,16 @@
       say("off");
     },
     sync: syncAll,
+    // Sync every key any page uses, not only this page's: the keys given, plus every key a page on this browser
+    // has ever asked for. Resolves to { total, failed } once all are done.
+    async syncEverything(extra) {
+      if (!creds) return { total: 0, failed: 0 };
+      let all = [];
+      try { all = JSON.parse(ls.get(ALL_KEYS)) || []; } catch (e) {}
+      const list = [...new Set(keys.concat(all, extra || []))];
+      const results = await Promise.all(list.map(sync));
+      return { total: list.length, failed: results.filter(r => !r).length };
+    },
   };
   window.DwineSync = api;
 
